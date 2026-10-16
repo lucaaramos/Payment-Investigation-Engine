@@ -1,0 +1,55 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: payment-investigation-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: payment_investigation
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d payment_investigation"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: payment-investigation-api
+    environment:
+      APP_ENV: development
+      LOG_LEVEL: debug
+      HTTP_HOST: 0.0.0.0
+      HTTP_PORT: 8080
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: payment_investigation
+      DB_SSL_MODE: disable
+      SOURCE_INTERNAL_ENABLED: "true"
+      SOURCE_INTERNAL_TIMEOUT: 2s
+      SOURCE_PROVIDER_A_ENABLED: "true"
+      SOURCE_PROVIDER_A_TIMEOUT: 5s
+      SOURCE_PROVIDER_A_BASE_URL: "http://localhost:9001"
+      SOURCE_PROVIDER_B_ENABLED: "true"
+      SOURCE_PROVIDER_B_TIMEOUT: 5s
+      SOURCE_PROVIDER_B_BASE_URL: "http://localhost:9002"
+      METRICS_ENABLED: "true"
+      METRICS_PORT: 9090
+    ports:
+      - "8080:8080"
+      - "9090:9090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: on-failure
+
+volumes:
+  postgres_data:
