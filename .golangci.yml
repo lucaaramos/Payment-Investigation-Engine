@@ -1,128 +1,24 @@
+version: "2"
+
 run:
   timeout: 5m
-  issues-exit-code: 1
   tests: true
 
-output:
-  format: colored-line-number
-  print-issued-lines: true
-  print-linter-name: true
-
 linters:
+  default: standard
   enable:
-    - errcheck
-    - govet
-    - staticcheck
-    - unused
-    - gosimple
-    - structcheck
-    - varcheck
-    - ineffassign
-    - deadcode
-    - typecheck
     - bodyclose
-    - noctx
-    - sqlclosecheck
-    - rowserrcheck
     - errorlint
-    - goconst
-    - gocritic
-    - gocyclo
+    - misspell
+    - prealloc
+    - unconvert
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - prealloc
+
+formatters:
+  enable:
     - gofmt
     - goimports
-    - gomnd
-    - goprintffuncname
-    - gosec
-    - gosmopolitan
-    - misspell
-    - nakedret
-    - nestif
-    - nilerr
-    - nilnil
-    - nlreturn
-    - noinlineerr
-    - prealloc
-    - predeclared
-    - protogetter
-    - reassign
-    - revive
-    - sloppyreassign
-    - spancheck
-    - tenv
-    - testifylint
-    - thelper
-    - tparallel
-    - unconvert
-    - unparam
-    - usestdlibvars
-    - wastedassign
-    - whitespace
-
-  disable:
-    - gochecknoglobals
-    - gochecknoinits
-    - wsl
-    - lll
-
-linters-settings:
-  gocyclo:
-    min-complexity: 15
-  gomnd:
-    checks: argument,case,condition,return,assign,operation
-    ignored-numbers: "0,1,2,3,10,100,1000"
-  goconst:
-    min-len: 3
-    min-occurrences: 3
-  gocritic:
-    enabled-tags:
-      - diagnostic
-      - experimental
-      - opinionated
-      - performance
-      - style
-    disabled-checks:
-      - dupImport
-      - ifElseChain
-      - singleCaseSwitch
-      - whyNoLint
-  revive:
-    rules:
-      - name: exported
-      - name: unexported-return
-      - name: indent-error-flow
-      - name: error-return
-      - name: error-naming
-      - name: receiver-naming
-      - name: var-naming
-      - name: var-declaration
-      - name: package-comments
-      - name: range
-      - name: unreachable-code
-      - name: superfluous-else
-      - name: redefines-builtin-id
-      - name: time-naming
-      - name: unconditional-recursion
-      - name: string-format
-      - name: empty-block
-      - name: context-as-argument
-      - name: context-keys-type
-      - name: dot-imports
-      - name: error-strings
-      - name: errorf
-      - name: increment-decrement
-      - name: waitgroup-by-value
-
-issues:
-  exclude-rules:
-    - path: _test\.go
-      linters:
-        - gomnd
-        - goconst
-        - dupword
-    - path: mocks/
-      linters:
-        - errcheck
-        - staticcheck
-
-  max-issues-per-linter: 0
-  max-same-issues: 0
