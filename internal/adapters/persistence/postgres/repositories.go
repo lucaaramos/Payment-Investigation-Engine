@@ -68,7 +68,7 @@ func (r *transferRepo) Save(ctx context.Context, t *transfer.Transfer) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	_, err = tx.Exec(ctx, `
 		INSERT INTO transfers (id, external_ref, amount_minor, currency, internal_status, created_at, updated_at)
@@ -216,7 +216,7 @@ func (r *investigationRepo) SaveSourceResults(ctx context.Context, results []*in
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	for _, sr := range results {
 		var normStatus *string
@@ -258,7 +258,7 @@ func (r *investigationRepo) SaveEvents(ctx context.Context, events []*investigat
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	for _, e := range events {
 		details := "{}"
