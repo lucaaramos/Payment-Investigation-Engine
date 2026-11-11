@@ -84,7 +84,7 @@ func (t *Transfer) Validate() error {
 	if t.ExternalRef == "" {
 		return ErrInvalidTransfer
 	}
-	if t.Amount <= 0 {
+	if !t.Amount.IsPositive() {
 		return ErrInvalidTransfer
 	}
 	if !t.Currency.IsValid() {
