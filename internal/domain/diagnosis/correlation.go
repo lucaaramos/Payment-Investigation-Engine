@@ -41,7 +41,7 @@ func (e *CorrelationEngine) Correlate(internal *investigation.SourceResult, exte
 		matchedFields = append(matchedFields, "external_id")
 	}
 
-	amountMatch := internal.Amount != nil && external.Amount != nil && *internal.Amount == *external.Amount
+	amountMatch := internal.Amount != nil && external.Amount != nil && internal.Amount.Cmp(*external.Amount) == 0
 	if amountMatch {
 		matchedFields = append(matchedFields, "amount")
 	}
