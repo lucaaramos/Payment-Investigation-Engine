@@ -1,0 +1,778 @@
+openapi: 3.0.3
+info:
+  title: Payment Investigation Engine API
+  description: |
+    API backend para investigar, correlacionar y diagnosticar transferencias financieras
+    mediante múltiples fuentes de información (fuente interna y proveedores externos).
+
+    Todas las respuestas incluyen las cabeceras de trazabilidad `X-Correlation-ID` y `X-Request-ID`.
+    Si el cliente no las envía, el servidor genera un UUID automáticamente.
+  version: 1.0.0
+  license:
+    name: MIT
+
+servers:
+  - url: http://localhost:8080
+    description: Servidor de desarrollo local
+
+tags:
+  - name: Health
+    description: Probes de salud y disponibilidad del servicio
+  - name: Transfers
+    description: Consulta de transferencias registradas internamente
+  - name: Investigations
+    description: Ejecución, consulta de detalle e historial de investigaciones
+
+paths:
+  /healthz:
+    get:
+      tags:
+        - Health
+      summary: Liveness probe
+      description: Verifica que el proceso HTTP está activo y respondiendo solicitudes.
+      operationId: getHealthz
+      responses:
+        "200":
+          description: Servicio activo
+          headers:
+            X-Correlation-ID:
+              $ref: "#/components/headers/XCorrelationID"
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              example:
+                status: ok
+
+  /readyz:
+    get:
+      tags:
+        - Health
+      summary: Readiness probe
+      description: Verifica que el servicio está listo para recibir tráfico.
+      operationId: getReadyz
+      responses:
+        "200":
+          description: Servicio listo
+          headers:
+            X-Correlation-ID:
+              $ref: "#/components/headers/XCorrelationID"
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              example:
+                status: ready
+
+  /api/v1/transfers/{transferID}:
+    get:
+      tags:
+        - Transfers
+      summary: Consultar una transferencia
+      description: Obtiene los datos internos y las referencias externas conocidas de una transferencia por su ID.
+      operationId: getTransfer
+      parameters:
+        - $ref: "#/components/parameters/TransferID"
+        - $ref: "#/components/parameters/XCorrelationID"
+        - $ref: "#/components/parameters/XRequestID"
+      responses:
+        "200":
+          description: Transferencia encontrada
+          headers:
+            X-Correlation-ID:
+              $ref: "#/components/headers/XCorrelationID"
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferResponse"
+        "400":
+          description: Formato de `transferID` inválido (debe tener 36 caracteres / formato UUID)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: INVALID_TRANSFER_ID
+                  message: Invalid transfer ID format
+        "404":
+          description: Transferencia no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: TRANSFER_NOT_FOUND
+                  message: Transfer not found
+        "500":
+          description: Error interno al consultar la transferencia
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: INTERNAL_ERROR
+                  message: Failed to query transfer
+
+  /api/v1/transfers/{transferID}/investigations:
+    post:
+      tags:
+        - Investigations
+      summary: Iniciar una investigación
+      description: |
+        Ejecuta una investigación sincrónica para la transferencia indicada.
+        Consulta la fuente interna y los adaptadores externos habilitados en paralelo,
+        correlaciona los resultados, genera un diagnóstico y persiste los resultados y eventos.
+      operationId: executeInvestigation
+      parameters:
+        - $ref: "#/components/parameters/TransferID"
+        - $ref: "#/components/parameters/XCorrelationID"
+        - $ref: "#/components/parameters/XRequestID"
+      responses:
+        "201":
+          description: Investigación ejecutada y persistida
+          headers:
+            X-Correlation-ID:
+              $ref: "#/components/headers/XCorrelationID"
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvestigationResponse"
+        "400":
+          description: Formato de `transferID` inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: INVALID_TRANSFER_ID
+                  message: Invalid transfer ID format
+        "404":
+          description: Transferencia no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: TRANSFER_NOT_FOUND
+                  message: Transfer not found
+        "503":
+          description: No hay fuentes habilitadas para ejecutar la investigación
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: NO_SOURCES_CONFIGURED
+                  message: No sources configured for investigation
+        "500":
+          description: Error interno al ejecutar la investigación
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: INTERNAL_ERROR
+                  message: Failed to execute investigation
+
+    get:
+      tags:
+        - Investigations
+      summary: Listar historial de investigaciones de una transferencia
+      description: Devuelve el historial paginado de investigaciones ejecutadas para una transferencia.
+      operationId: listInvestigations
+      parameters:
+        - $ref: "#/components/parameters/TransferID"
+        - name: limit
+          in: query
+          description: Cantidad máxima de resultados a devolver (entre 1 y 100).
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          description: Desplazamiento inicial para paginación.
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - $ref: "#/components/parameters/XCorrelationID"
+        - $ref: "#/components/parameters/XRequestID"
+      responses:
+        "200":
+          description: Lista paginada de investigaciones
+          headers:
+            X-Correlation-ID:
+              $ref: "#/components/headers/XCorrelationID"
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvestigationListResponse"
+        "400":
+          description: Formato de `transferID` inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: INVALID_TRANSFER_ID
+                  message: Invalid transfer ID format
+        "500":
+          description: Error interno al listar investigaciones
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: INTERNAL_ERROR
+                  message: Failed to list investigations
+
+  /api/v1/investigations/{investigationID}:
+    get:
+      tags:
+        - Investigations
+      summary: Obtener detalle de una investigación
+      description: Devuelve la investigación completa incluyendo los resultados crudos/normalizados por fuente y la línea de tiempo de eventos.
+      operationId: getInvestigation
+      parameters:
+        - $ref: "#/components/parameters/InvestigationID"
+        - $ref: "#/components/parameters/XCorrelationID"
+        - $ref: "#/components/parameters/XRequestID"
+      responses:
+        "200":
+          description: Detalle de investigación encontrado
+          headers:
+            X-Correlation-ID:
+              $ref: "#/components/headers/XCorrelationID"
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvestigationDetailResponse"
+        "400":
+          description: Formato de `investigationID` inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: INVALID_INVESTIGATION_ID
+                  message: Invalid investigation ID format
+        "404":
+          description: Investigación no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: INVESTIGATION_NOT_FOUND
+                  message: Investigation not found
+        "500":
+          description: Error interno al consultar la investigación
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: INTERNAL_ERROR
+                  message: Failed to query investigation
+
+components:
+  headers:
+    XCorrelationID:
+      description: Identificador de correlación propagado a través de logs y eventos de investigación.
+      schema:
+        type: string
+        example: 0195c8a2-7b3d-7e10-9a11-3c4d5e6f7a8b
+    XRequestID:
+      description: Identificador único de la solicitud HTTP.
+      schema:
+        type: string
+        example: 550e8400-e29b-41d4-a716-446655440000
+
+  parameters:
+    TransferID:
+      name: transferID
+      in: path
+      required: true
+      description: Identificador UUID de la transferencia (36 caracteres).
+      schema:
+        type: string
+        format: uuid
+        minLength: 36
+        maxLength: 36
+        example: 0195c8a2-7b3d-7e10-9a11-3c4d5e6f7a8b
+    InvestigationID:
+      name: investigationID
+      in: path
+      required: true
+      description: Identificador UUID de la investigación (36 caracteres).
+      schema:
+        type: string
+        format: uuid
+        minLength: 36
+        maxLength: 36
+        example: 0195c8a3-1122-7b44-8c55-6677889900aa
+    XCorrelationID:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      description: ID de correlación opcional proporcionado por el cliente.
+      schema:
+        type: string
+        example: mi-correlation-id
+    XRequestID:
+      name: X-Request-ID
+      in: header
+      required: false
+      description: ID de solicitud opcional proporcionado por el cliente.
+      schema:
+        type: string
+
+  schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          example: ok
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              example: TRANSFER_NOT_FOUND
+            message:
+              type: string
+              example: Transfer not found
+
+    Currency:
+      type: string
+      enum:
+        - ARS
+        - USD
+        - EUR
+        - BRL
+        - CLP
+        - COP
+        - MXN
+        - PEN
+        - UYU
+      example: ARS
+
+    InternalStatus:
+      type: string
+      enum:
+        - CREATED
+        - PENDING
+        - CONFIRMED
+        - REJECTED
+        - CANCELLED
+        - RETURNED
+      example: PENDING
+
+    SourceName:
+      type: string
+      enum:
+        - internal
+        - provider_a
+        - provider_b
+      example: provider_a
+
+    ExecutionStatus:
+      type: string
+      enum:
+        - EN_PROGRESS
+        - COMPLETED
+        - FAILED
+        - CANCELLED
+      example: COMPLETED
+
+    DiagnosisCode:
+      type: string
+      enum:
+        - CONFIRMED
+        - PENDING
+        - NOT_FOUND
+        - INCONSISTENT
+        - INCONCLUSIVE
+        - PARTIAL
+        - ""
+      example: CONFIRMED
+
+    QueryStatus:
+      type: string
+      enum:
+        - SUCCESS
+        - NOT_FOUND
+        - TIMEOUT
+        - COMM_ERROR
+        - INVALID_RESPONSE
+        - FIN_PENDING
+        - FIN_REJECTED
+        - INDETERMINATE
+      example: SUCCESS
+
+    NormalizedStatus:
+      type: string
+      enum:
+        - CONFIRMED
+        - PENDING
+        - REJECTED
+        - RETURNED
+        - CANCELLED
+        - UNKNOWN
+        - ""
+      example: CONFIRMED
+
+    Limitation:
+      type: string
+      enum:
+        - SOURCE_TIMEOUT
+        - SOURCE_UNAVAILABLE
+        - AMBIGUOUS_CORRELATION
+        - PARTIAL_RESULTS
+        - NO_SOURCES_CONFIGURED
+      example: SOURCE_TIMEOUT
+
+    EventType:
+      type: string
+      enum:
+        - STARTED
+        - SOURCE_QUERIED
+        - SOURCE_RESPONDED
+        - CORRELATED
+        - DIAGNOSED
+        - PERSISTED
+        - FAILED
+        - CANCELLED
+      example: DIAGNOSED
+
+    ExternalReference:
+      type: object
+      required:
+        - source_name
+        - source_ref
+        - external_id
+        - created_at
+      properties:
+        source_name:
+          $ref: "#/components/schemas/SourceName"
+        source_ref:
+          type: string
+          example: EXT-REF-001
+        external_id:
+          type: string
+          example: prov_a_EXT-REF-001
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-10-16T18:00:00Z"
+
+    TransferResponse:
+      type: object
+      required:
+        - id
+        - external_ref
+        - amount
+        - currency
+        - internal_status
+        - created_at
+        - updated_at
+        - known_external_refs
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0195c8a2-7b3d-7e10-9a11-3c4d5e6f7a8b
+        external_ref:
+          type: string
+          example: EXT-REF-001
+        amount:
+          type: string
+          description: Monto en unidades mayores con dos decimales.
+          example: "1500.50"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        internal_status:
+          $ref: "#/components/schemas/InternalStatus"
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-10-16T18:00:00Z"
+        updated_at:
+          type: string
+          format: date-time
+          example: "2026-10-16T18:05:00Z"
+        known_external_refs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExternalReference"
+
+    Evidence:
+      type: object
+      required:
+        - source_name
+        - query_status
+        - normalized_status
+        - key_finding
+      properties:
+        source_name:
+          $ref: "#/components/schemas/SourceName"
+        query_status:
+          $ref: "#/components/schemas/QueryStatus"
+        normalized_status:
+          $ref: "#/components/schemas/NormalizedStatus"
+        key_finding:
+          type: string
+          example: Source reports CONFIRMED for reference EXT-REF-001
+
+    InvestigationResponse:
+      type: object
+      required:
+        - id
+        - transfer_id
+        - execution_status
+        - diagnosis_code
+        - diagnosis_summary
+        - rules_version
+        - started_at
+        - completed_at
+        - sources_queried
+        - evidence
+        - limitations
+        - correlation_id
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0195c8a3-1122-7b44-8c55-6677889900aa
+        transfer_id:
+          type: string
+          format: uuid
+          example: 0195c8a2-7b3d-7e10-9a11-3c4d5e6f7a8b
+        execution_status:
+          $ref: "#/components/schemas/ExecutionStatus"
+        diagnosis_code:
+          $ref: "#/components/schemas/DiagnosisCode"
+        diagnosis_summary:
+          type: string
+          example: Transfer confirmed by at least one source with reliable correlation
+        rules_version:
+          type: string
+          example: v1.0.0
+        started_at:
+          type: string
+          format: date-time
+          example: "2026-10-16T18:10:00Z"
+        completed_at:
+          type: string
+          description: Timestamp RFC3339 de finalización o cadena vacía si sigue en curso.
+          example: "2026-10-16T18:10:01Z"
+        sources_queried:
+          type: array
+          items:
+            $ref: "#/components/schemas/SourceName"
+        evidence:
+          type: array
+          items:
+            $ref: "#/components/schemas/Evidence"
+        limitations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Limitation"
+        correlation_id:
+          type: string
+          example: mi-correlation-id
+
+    InvestigationSummary:
+      type: object
+      required:
+        - id
+        - execution_status
+        - diagnosis_code
+        - diagnosis_summary
+        - started_at
+        - completed_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0195c8a3-1122-7b44-8c55-6677889900aa
+        execution_status:
+          $ref: "#/components/schemas/ExecutionStatus"
+        diagnosis_code:
+          $ref: "#/components/schemas/DiagnosisCode"
+        diagnosis_summary:
+          type: string
+          example: Transfer pending according to sources; no confirmation or rejection found
+        started_at:
+          type: string
+          format: date-time
+          example: "2026-10-16T18:10:00Z"
+        completed_at:
+          type: string
+          example: "2026-10-16T18:10:01Z"
+
+    InvestigationListResponse:
+      type: object
+      required:
+        - investigations
+        - total
+        - limit
+        - offset
+      properties:
+        investigations:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvestigationSummary"
+        total:
+          type: integer
+          example: 2
+        limit:
+          type: integer
+          example: 20
+        offset:
+          type: integer
+          example: 0
+
+    SourceResult:
+      type: object
+      required:
+        - id
+        - source_name
+        - query_status
+        - normalized_status
+        - source_reference
+        - external_id
+        - amount
+        - currency
+        - event_at
+        - queried_at
+        - error_code
+        - error_message_safe
+        - raw_response_hash
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0195c8a3-3344-7b44-8c55-6677889900bb
+        source_name:
+          $ref: "#/components/schemas/SourceName"
+        query_status:
+          $ref: "#/components/schemas/QueryStatus"
+        normalized_status:
+          $ref: "#/components/schemas/NormalizedStatus"
+        source_reference:
+          type: string
+          example: EXT-REF-001_prov_a
+        external_id:
+          type: string
+          example: prov_a_EXT-REF-001
+        amount:
+          type: string
+          example: "1500.50"
+        currency:
+          type: string
+          example: ARS
+        event_at:
+          type: string
+          description: Timestamp RFC3339 del evento en la fuente o cadena vacía.
+          example: "2026-10-16T18:00:00Z"
+        queried_at:
+          type: string
+          format: date-time
+          example: "2026-10-16T18:10:00Z"
+        error_code:
+          type: string
+          nullable: true
+          example: null
+        error_message_safe:
+          type: string
+          example: ""
+        raw_response_hash:
+          type: string
+          example: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+
+    InvestigationEvent:
+      type: object
+      required:
+        - id
+        - event_type
+        - occurred_at
+        - details
+        - correlation_id
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0195c8a3-5566-7b44-8c55-6677889900cc
+        event_type:
+          $ref: "#/components/schemas/EventType"
+        occurred_at:
+          type: string
+          format: date-time
+          example: "2026-10-16T18:10:00Z"
+        details:
+          type: object
+          additionalProperties: true
+          example:
+            diagnosis_code: CONFIRMED
+            summary: Transfer confirmed by at least one source with reliable correlation
+        correlation_id:
+          type: string
+          example: mi-correlation-id
+
+    InvestigationDetailResponse:
+      allOf:
+        - $ref: "#/components/schemas/InvestigationResponse"
+        - type: object
+          required:
+            - source_results
+            - events
+          properties:
+            source_results:
+              type: array
+              items:
+                $ref: "#/components/schemas/SourceResult"
+            events:
+              type: array
+              items:
+                $ref: "#/components/schemas/InvestigationEvent"
