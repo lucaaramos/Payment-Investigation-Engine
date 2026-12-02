@@ -1,61 +1,71 @@
 # Payment Investigation Engine
 
-Backend API para investigar, diagnosticar y conciliar transferencias financieras mediante múltiples fuentes de información.
+Backend API en Go para investigar, correlacionar y diagnosticar transferencias financieras consultando múltiples fuentes de información.
 
-## Arquitectura
+## Cómo funciona
 
-- **Lenguaje**: Go 1.23
+Cuando se inicia una investigación para una transferencia:
+
+1. **Lectura interna**: Obtiene la transferencia y sus referencias externas conocidas desde PostgreSQL.
+2. **Consulta concurrente**: Consulta en paralelo a las fuentes habilitadas (`internal`, `provider_a`, `provider_b`) respetando límites de concurrencia y timeouts por fuente.
+3. **Correlación**: Compara referencias, montos (representados como enteros en unidades menores) y monedas entre el registro interno y cada fuente externa.
+4. **Diagnóstico**: El motor de reglas evalúa los resultados y emite un código de diagnóstico (`CONFIRMED`, `PENDING`, `NOT_FOUND`, `INCONSISTENT`, `INCONCLUSIVE` o `PARTIAL`), junto con evidencia por fuente y limitaciones detectadas.
+5. **Auditoría**: Persiste la investigación, los resultados por fuente y la línea de tiempo de eventos en PostgreSQL.
+
+## Stack y arquitectura
+
+- **Lenguaje**: Go 1.25
 - **Framework HTTP**: Fiber v3
-- **Base de datos**: PostgreSQL 16
-- **Arquitectura**: Monolito modular
-- **Observabilidad**: slog (JSON), Prometheus metrics
+- **Base de datos**: PostgreSQL 16 (`pgx/v5`)
+- **Arquitectura**: Monolito modular / hexagonal (dominio puro, aplicación, puertos y adaptadores)
+- **Observabilidad**: `slog` en formato JSON, `X-Correlation-ID` / `X-Request-ID`, definiciones de métricas Prometheus
 
 ## Estructura del proyecto
 
-```
+```text
 payment-investigation-engine/
-├── cmd/api/                 # Entry point
+├── cmd/api/                 # Punto de entrada de la API
+├── docs/
+│   ├── adr/                 # Architecture Decision Records
+│   └── swagger.yml          # Especificación OpenAPI 3.0.3 de los endpoints
 ├── internal/
-│   ├── domain/              # Entidades y reglas de negocio (puro)
+│   ├── domain/              # Entidades, value objects y reglas de negocio
 │   ├── application/         # Casos de uso (orquestación)
 │   ├── ports/               # Interfaces (puertos)
 │   ├── adapters/            # Implementaciones (adaptadores)
-│   │   ├── http/fiber/      # Handlers, middleware, DTOs
-│   │   ├── sources/         # Adaptadores de fuentes
+│   │   ├── http/fiber/      # Servidor, handlers y middleware Fiber v3
+│   │   ├── sources/         # Adaptadores de fuentes (internal, provider_a, provider_b)
 │   │   └── persistence/     # Repositorios PostgreSQL
-│   └── platform/            # Config, observabilidad
-├── migrations/              # SQL versionado
-├── tests/                   # Tests de integración
-└── scripts/                 # Scripts de desarrollo
+│   └── platform/            # Configuración y observabilidad
+├── migrations/              # Migraciones SQL versionadas
+├── scripts/seed/            # Script para poblar datos de prueba
+└── tests/                   # Tests de integración y concurrencia
 ```
 
 ## Requisitos previos
 
-- Go 1.23+
+- Go 1.25+
 - PostgreSQL 16+
-- Docker & Docker Compose (opcional)
+- Docker y Docker Compose (opcional, recomendado para entorno local)
 
 ## Inicio rápido
 
 ### Con Docker Compose (recomendado)
 
 ```bash
-# Levantar servicios
+# Levantar PostgreSQL y la API (las migraciones se aplican automáticamente al inicializar Postgres)
 make docker-up
 
-# Ejecutar migraciones (se ejecutan automáticamente al iniciar postgres)
-
-# Sembrar datos de prueba
+# Sembrar transferencias de prueba
 make seed
 
-# La API estará disponible en http://localhost:8080
-# Métricas Prometheus en http://localhost:9090/metrics
+# La API quedará disponible en http://localhost:8080
 ```
 
 ### Local (sin Docker)
 
 ```bash
-# Configurar variables de entorno
+# Configurar variables de entorno (también soporta archivo .env)
 export DB_HOST=localhost
 export DB_PORT=5432
 export DB_USER=postgres
@@ -65,54 +75,56 @@ export DB_NAME=payment_investigation
 # Ejecutar migraciones
 psql -h localhost -U postgres -d payment_investigation -f migrations/000001_initial_schema.sql
 
-# Sembrar datos
+# Sembrar datos de prueba
 make seed
 
-# Ejecutar aplicación
+# Ejecutar la aplicación
 make run
 ```
 
-## Endpoints
+## Documentación de la API (OpenAPI / Swagger)
 
-### Health
+La especificación completa de los endpoints, parámetros, esquemas de respuesta y códigos de error se encuentra en [`docs/swagger.yml`](docs/swagger.yml).
 
-- `GET /healthz` - Liveness probe
-- `GET /readyz` - Readiness probe
+### Resumen de endpoints
 
-### Transferencias
+| Método | Ruta | Descripción | Respuesta exitosa |
+|--------|------|-------------|-------------------|
+| `GET` | `/healthz` | Liveness probe | `200 OK` |
+| `GET` | `/readyz` | Readiness probe | `200 OK` |
+| `GET` | `/api/v1/transfers/:transferID` | Consultar una transferencia | `200 OK` |
+| `POST` | `/api/v1/transfers/:transferID/investigations` | Ejecutar una nueva investigación | `201 Created` |
+| `GET` | `/api/v1/transfers/:transferID/investigations` | Listar historial paginado (`limit`, `offset`) | `200 OK` |
+| `GET` | `/api/v1/investigations/:investigationID` | Obtener detalle con resultados por fuente y eventos | `200 OK` |
 
-- `GET /api/v1/transfers/:transferID` - Consultar transferencia
-- `POST /api/v1/transfers/:transferID/investigations` - Iniciar investigación
+### Cabeceras de trazabilidad y errores
 
-### Investigaciones
+- Todas las rutas aceptan y devuelven `X-Correlation-ID` y `X-Request-ID` (si no se envían, se genera un UUID automáticamente).
+- Los errores responden con el formato estándar:
 
-- `GET /api/v1/investigations/:investigationID` - Detalle de investigación
-- `GET /api/v1/transfers/:transferID/investigations` - Historial de investigaciones
-
-## Ejemplos de uso
-
-### Consultar una transferencia
-
-```bash
-curl http://localhost:8080/api/v1/transfers/<TRANSFER_ID>
+```json
+{
+  "error": {
+    "code": "TRANSFER_NOT_FOUND",
+    "message": "Transfer not found"
+  }
+}
 ```
 
-### Iniciar una investigación
+### Ejemplos de uso
 
 ```bash
+# Consultar una transferencia
+curl http://localhost:8080/api/v1/transfers/<TRANSFER_ID>
+
+# Iniciar una investigación
 curl -X POST http://localhost:8080/api/v1/transfers/<TRANSFER_ID>/investigations \
   -H "X-Correlation-ID: mi-correlation-id"
-```
 
-### Consultar una investigación
-
-```bash
+# Consultar el detalle de una investigación (incluye source_results y events)
 curl http://localhost:8080/api/v1/investigations/<INVESTIGATION_ID>
-```
 
-### Consultar historial
-
-```bash
+# Consultar el historial de investigaciones de una transferencia
 curl "http://localhost:8080/api/v1/transfers/<TRANSFER_ID>/investigations?limit=10&offset=0"
 ```
 
@@ -120,56 +132,67 @@ curl "http://localhost:8080/api/v1/transfers/<TRANSFER_ID>/investigations?limit=
 
 | Código | Descripción |
 |--------|-------------|
-| `CONFIRMED` | Evidencia suficiente de confirmación |
-| `PENDING` | Existe evidencia de operación pendiente |
-| `NOT_FOUND` | Fuentes no encontraron la operación |
-| `INCONSISTENT` | Discrepancias o estados contradictorios |
-| `INCONCLUSIVE` | Insuficiente evidencia para concluir |
-| `PARTIAL` | Investigación incompleta (errores técnicos) |
-
-## Desarrollo
-
-```bash
-# Formatear código
-make fmt
-
-# Lint
-make lint
-
-# Tests unitarios
-make test
-
-# Tests de integración
-make test-integration
-
-# Cobertura
-make test-coverage
-
-# CI completo local
-make ci
-```
+| `CONFIRMED` | Evidencia suficiente de confirmación con correlación confiable |
+| `PENDING` | Existe evidencia de operación pendiente sin confirmación ni rechazo |
+| `NOT_FOUND` | Ninguna fuente encontró la operación |
+| `INCONSISTENT` | Discrepancias, rechazo confirmado o estados contradictorios |
+| `INCONCLUSIVE` | Evidencia insuficiente para concluir |
+| `PARTIAL` | Investigación incompleta debido a errores técnicos en fuentes |
 
 ## Variables de entorno
 
 | Variable | Default | Descripción |
 |----------|---------|-------------|
-| `APP_ENV` | development | Entorno |
-| `LOG_LEVEL` | info | Nivel de log (debug, info, warn, error) |
-| `HTTP_HOST` | 0.0.0.0 | Host del servidor HTTP |
-| `HTTP_PORT` | 8080 | Puerto del servidor HTTP |
-| `DB_HOST` | localhost | Host PostgreSQL |
-| `DB_PORT` | 5432 | Puerto PostgreSQL |
-| `DB_USER` | postgres | Usuario PostgreSQL |
-| `DB_PASSWORD` | postgres | Password PostgreSQL |
-| `DB_NAME` | payment_investigation | Base de datos |
-| `DB_SSL_MODE` | disable | SSL mode PostgreSQL |
-| `SOURCE_INTERNAL_TIMEOUT` | 2s | Timeout fuente interna |
-| `SOURCE_PROVIDER_A_TIMEOUT` | 5s | Timeout proveedor A |
-| `SOURCE_PROVIDER_B_TIMEOUT` | 5s | Timeout proveedor B |
+| `APP_ENV` | `development` | Entorno de ejecución |
+| `LOG_LEVEL` | `info` | Nivel de log (`debug`, `info`, `warn`, `error`) |
+| `HTTP_HOST` | `0.0.0.0` | Host del servidor HTTP |
+| `HTTP_PORT` | `8080` | Puerto del servidor HTTP |
+| `HTTP_READ_TIMEOUT` | `10s` | Timeout de lectura HTTP |
+| `HTTP_WRITE_TIMEOUT` | `10s` | Timeout de escritura HTTP |
+| `HTTP_IDLE_TIMEOUT` | `60s` | Timeout de conexiones inactivas |
+| `HTTP_BODY_LIMIT` | `1048576` | Límite de tamaño de body (1MB) |
+| `DB_HOST` | `localhost` | Host PostgreSQL |
+| `DB_PORT` | `5432` | Puerto PostgreSQL |
+| `DB_USER` | `postgres` | Usuario PostgreSQL |
+| `DB_PASSWORD` | `postgres` | Password PostgreSQL |
+| `DB_NAME` | `payment_investigation` | Nombre de la base de datos |
+| `DB_SSL_MODE` | `disable` | Modo SSL de PostgreSQL |
+| `DB_MAX_CONNS` | `20` | Máximo de conexiones en el pool |
+| `DB_MIN_CONNS` | `2` | Mínimo de conexiones en el pool |
+| `SOURCE_INTERNAL_ENABLED` | `true` | Habilita la fuente interna |
+| `SOURCE_INTERNAL_TIMEOUT` | `2s` | Timeout de la fuente interna |
+| `SOURCE_PROVIDER_A_ENABLED` | `true` | Habilita el adaptador Provider A |
+| `SOURCE_PROVIDER_A_TIMEOUT` | `5s` | Timeout de Provider A |
+| `SOURCE_PROVIDER_A_BASE_URL` | `http://localhost:9001` | URL base de Provider A |
+| `SOURCE_PROVIDER_B_ENABLED` | `true` | Habilita el adaptador Provider B |
+| `SOURCE_PROVIDER_B_TIMEOUT` | `5s` | Timeout de Provider B |
+| `SOURCE_PROVIDER_B_BASE_URL` | `http://localhost:9002` | URL base de Provider B |
+| `METRICS_ENABLED` | `true` | Habilita configuración de métricas |
+| `METRICS_PORT` | `9090` | Puerto reservado para métricas Prometheus |
+
+## Desarrollo
+
+```bash
+make build             # Compilar binario en bin/api
+make run               # Ejecutar la API localmente
+make fmt               # Formatear código
+make vet               # Ejecutar go vet
+make lint              # Ejecutar golangci-lint
+make test              # Tests unitarios
+make test-integration  # Tests de integración (requiere PostgreSQL)
+make test-coverage     # Reporte de cobertura
+make ci                # Pipeline local completo (fmt, vet, lint, test)
+```
+
+## Estado actual y notas
+
+- **Proveedores simulados**: Actualmente `provider_a` y `provider_b` funcionan como simuladores aleatorios para probar escenarios de diagnóstico; aún no realizan llamadas HTTP a pasarelas externas reales.
+- **Métricas Prometheus**: Las métricas están definidas en `internal/platform/observability/metrics.go`, pero todavía no están expuestas en un servidor HTTP en `cmd/api/main.go`.
+- **Tests**: La suite de tests unitarios y de integración se encuentra pendiente de implementación.
 
 ## Decisiones de arquitectura (ADR)
 
-Ver [`docs/adr/`](docs/adr/) para decisiones documentadas.
+Ver [`docs/adr/`](docs/adr/) para las decisiones de arquitectura documentadas.
 
 ## Licencia
 
