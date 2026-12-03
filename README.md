@@ -1,5 +1,9 @@
 # Payment Investigation Engine
 
+[![CI](https://github.com/lucaaramos/Payment-Investigation-Engine/actions/workflows/ci.yml/badge.svg)](https://github.com/lucaaramos/Payment-Investigation-Engine/actions/workflows/ci.yml)
+![Go Version](https://img.shields.io/badge/Go-1.25-00ADD8?logo=go&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-green.svg)
+
 Backend API en Go para investigar, correlacionar y diagnosticar transferencias financieras consultando múltiples fuentes de información.
 
 ## Cómo funciona
@@ -7,10 +11,24 @@ Backend API en Go para investigar, correlacionar y diagnosticar transferencias f
 Cuando se inicia una investigación para una transferencia:
 
 1. **Lectura interna**: Obtiene la transferencia y sus referencias externas conocidas desde PostgreSQL.
-2. **Consulta concurrente**: Consulta en paralelo a las fuentes habilitadas (`internal`, `provider_a`, `provider_b`) respetando límites de concurrencia y timeouts por fuente.
-3. **Correlación**: Compara referencias, montos (representados como enteros en unidades menores) y monedas entre el registro interno y cada fuente externa.
+2. **Consulta concurrente**: Consulta en paralelo a las fuentes habilitadas (`internal`, `provider_a`, `provider_b`) respetando límites de concurrencia, timeouts y reintentos con backoff.
+3. **Correlación**: Compara referencias internas/externas conocidas, montos (representados como enteros en unidades menores) y monedas entre el registro interno y cada fuente externa.
 4. **Diagnóstico**: El motor de reglas evalúa los resultados y emite un código de diagnóstico (`CONFIRMED`, `PENDING`, `NOT_FOUND`, `INCONSISTENT`, `INCONCLUSIVE` o `PARTIAL`), junto con evidencia por fuente y limitaciones detectadas.
-5. **Auditoría**: Persiste la investigación, los resultados por fuente y la línea de tiempo de eventos en PostgreSQL.
+5. **Auditoría atómica**: Persiste la investigación, los resultados por fuente y la línea de tiempo de eventos dentro de una transacción SQL en PostgreSQL.
+
+```mermaid
+flowchart LR
+    Client["Cliente HTTP"] -->|"POST /api/v1/transfers/:id/investigations"| API["Fiber v3 API\n(Auth + CorrelationID)"]
+    API --> UC["ExecuteInvestigationUseCase"]
+    UC -->|"1. Lee Transfer + KnownRefs"| DB[("PostgreSQL 16")]
+    UC -->|"2. errgroup (paralelo + timeouts)"| PA["Provider A\n(HTTP / Mock)"]
+    UC -->|"2. errgroup (paralelo + timeouts)"| PB["Provider B\n(HTTP / Mock)"]
+    PA --> CORR["CorrelationEngine"]
+    PB --> CORR
+    CORR --> DIAG["DiagnosisEngine\n(Tabla de decisión)"]
+    DIAG -->|"3. Transacción atómica (WithTx)"| DB
+    DIAG -->|"201 Created + Diagnóstico"| Client
+```
 
 ## Stack y arquitectura
 
@@ -128,6 +146,44 @@ curl http://localhost:8080/api/v1/investigations/<INVESTIGATION_ID>
 curl "http://localhost:8080/api/v1/transfers/<TRANSFER_ID>/investigations?limit=10&offset=0"
 ```
 
+#### Ejemplo de respuesta (`POST /api/v1/transfers/{transferID}/investigations`)
+
+```json
+{
+  "id": "0195c8a3-1122-7b44-8c55-6677889900aa",
+  "transfer_id": "0195c8a2-7b3d-7e10-9a11-3c4d5e6f7a8b",
+  "execution_status": "COMPLETED",
+  "diagnosis_code": "CONFIRMED",
+  "diagnosis_summary": "Transfer confirmed by at least one source with reliable correlation",
+  "rules_version": "v1.0.0",
+  "started_at": "2026-10-16T18:10:00Z",
+  "completed_at": "2026-10-16T18:10:01Z",
+  "sources_queried": ["internal", "provider_a", "provider_b"],
+  "evidence": [
+    {
+      "source_name": "internal",
+      "query_status": "SUCCESS",
+      "normalized_status": "PENDING",
+      "key_finding": "Source reports PENDING for reference TXN-2024-001"
+    },
+    {
+      "source_name": "provider_a",
+      "query_status": "SUCCESS",
+      "normalized_status": "CONFIRMED",
+      "key_finding": "Source reports CONFIRMED for reference TXN-2024-001_prov_a"
+    },
+    {
+      "source_name": "provider_b",
+      "query_status": "TIMEOUT",
+      "normalized_status": "",
+      "key_finding": "Source query timed out"
+    }
+  ],
+  "limitations": ["SOURCE_TIMEOUT"],
+  "correlation_id": "mi-correlation-id"
+}
+```
+
 ## Códigos de diagnóstico
 
 | Código | Descripción |
@@ -197,8 +253,9 @@ make ci                # Pipeline local completo (fmt, vet, lint, test)
 ## Estado actual y notas
 
 - **Proveedores externos (`mock` / `http`)**: `provider_a` y `provider_b` funcionan en modo `mock` por defecto para desarrollo local, y soportan modo `http` mediante la infraestructura base (`httpclient` + `httpprovider`) con reintentos, timeouts, autenticación, trazabilidad (`X-Correlation-ID`) y `RawResponseHash`.
+- **Seguridad y confiabilidad**: Persistencia atómica con `TxManager.WithTx`, readiness probe real (`/readyz`) contra PostgreSQL, middleware de autenticación por API Key (`X-API-Key` / `Bearer`) y validaciones estrictas cuando `APP_ENV=production`.
 - **Métricas Prometheus**: Las métricas están definidas en `internal/platform/observability/metrics.go`, pero todavía no están expuestas en un servidor HTTP en `cmd/api/main.go`.
-- **Tests**: Existen tests unitarios para el motor de diagnóstico/correlación, el cliente HTTP y el adaptador HTTP base; los tests de integración (`tests/integration`) siguen pendientes.
+- **Tests**: Existen tests unitarios con `-race` para diagnóstico/correlación, caso de uso transaccional, cliente/adaptador HTTP, `/readyz`, middleware de auth y configuración; los tests de integración (`tests/integration`) siguen pendientes.
 
 ## Decisiones de arquitectura (ADR)
 
