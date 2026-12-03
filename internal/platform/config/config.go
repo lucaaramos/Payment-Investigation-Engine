@@ -2,6 +2,8 @@ package config
 
 import (
 	"math"
+	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -161,8 +163,16 @@ func (c *Config) Validate() error {
 	if c.Database.MaxConns <= 0 {
 		return ErrInvalidConfig("DB_MAX_CONNS must be > 0")
 	}
-	if isProductionEnv(c.App.Environment) && !c.HTTP.EnableAuth {
-		return ErrInvalidConfig("HTTP_ENABLE_AUTH must be true in production")
+	if isProductionEnv(c.App.Environment) {
+		if !c.HTTP.EnableAuth {
+			return ErrInvalidConfig("HTTP_ENABLE_AUTH must be true in production")
+		}
+		if strings.TrimSpace(c.Database.Password) == "" || c.Database.Password == "postgres" {
+			return ErrInvalidConfig("DB_PASSWORD must be explicitly configured in production")
+		}
+		if strings.EqualFold(strings.TrimSpace(c.Database.SSLMode), "disable") || strings.TrimSpace(c.Database.SSLMode) == "" {
+			return ErrInvalidConfig("DB_SSL_MODE cannot be 'disable' in production")
+		}
 	}
 	if c.HTTP.EnableAuth && strings.TrimSpace(c.HTTP.APIKey) == "" {
 		return ErrInvalidConfig("HTTP_API_KEY is required when auth is enabled")
@@ -246,7 +256,16 @@ func getEnvAsBool(key string, fallback bool) bool {
 }
 
 func (c *Config) DSN() string {
-	return "postgres://" + c.Database.User + ":" + c.Database.Password + "@" +
-		c.Database.Host + ":" + strconv.Itoa(c.Database.Port) + "/" +
-		c.Database.Name + "?sslmode=" + c.Database.SSLMode
+	q := url.Values{}
+	if c.Database.SSLMode != "" {
+		q.Set("sslmode", c.Database.SSLMode)
+	}
+	u := &url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(c.Database.User, c.Database.Password),
+		Host:     net.JoinHostPort(c.Database.Host, strconv.Itoa(c.Database.Port)),
+		Path:     "/" + c.Database.Name,
+		RawQuery: q.Encode(),
+	}
+	return u.String()
 }
