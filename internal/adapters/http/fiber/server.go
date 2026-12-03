@@ -28,6 +28,7 @@ type Server struct {
 func NewServer(
 	cfg *config.Config,
 	logger *slog.Logger,
+	readinessChecker handlers.ReadinessChecker,
 	queryTransferUC *transfer.QueryTransferUseCase,
 	executeInvestigationUC *investigation.ExecuteInvestigationUseCase,
 	queryInvestigationUC *investigation.QueryInvestigationUseCase,
@@ -49,7 +50,7 @@ func NewServer(
 	}
 
 	server.setupMiddleware()
-	server.setupRoutes(queryTransferUC, executeInvestigationUC, queryInvestigationUC, listInvestigationsUC)
+	server.setupRoutes(readinessChecker, queryTransferUC, executeInvestigationUC, queryInvestigationUC, listInvestigationsUC)
 
 	return server
 }
@@ -62,20 +63,22 @@ func (s *Server) setupMiddleware() {
 }
 
 func (s *Server) setupRoutes(
+	readinessChecker handlers.ReadinessChecker,
 	queryTransferUC *transfer.QueryTransferUseCase,
 	executeInvestigationUC *investigation.ExecuteInvestigationUseCase,
 	queryInvestigationUC *investigation.QueryInvestigationUseCase,
 	listInvestigationsUC *investigation.ListInvestigationsUseCase,
 ) {
+	healthHandler := handlers.NewHealthHandler(readinessChecker)
 	transferHandler := handlers.NewTransferHandler(queryTransferUC, s.logger)
 	investigationHandler := handlers.NewInvestigationHandler(executeInvestigationUC, queryInvestigationUC, listInvestigationsUC, s.logger)
 
 	// Health endpoints (no auth)
-	s.app.Get("/healthz", handlers.Healthz)
-	s.app.Get("/readyz", handlers.Readyz)
+	s.app.Get("/healthz", healthHandler.Healthz)
+	s.app.Get("/readyz", healthHandler.Readyz)
 
 	// API v1
-	api := s.app.Group("/api/v1")
+	api := s.app.Group("/api/v1", middleware.APIKeyAuth(s.config.HTTP.EnableAuth, s.config.HTTP.APIKey))
 
 	// Transfer routes
 	api.Get("/transfers/:transferID", transferHandler.GetTransfer)

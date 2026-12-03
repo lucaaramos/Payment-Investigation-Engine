@@ -41,18 +41,38 @@ func main() {
 
 	transferRepo := postgres.NewTransferRepo(db.Pool())
 	investigationRepo := postgres.NewInvestigationRepo(db.Pool())
+	txManager := postgres.NewTxManager(db.Pool())
 
 	sourceRegistry := sources.NewRegistry(
 		transferRepo,
 		internalsource.AdapterConfig{Timeout: cfg.Sources.Internal.Timeout, Enabled: cfg.Sources.Internal.Enabled},
-		provider_a.AdapterConfig{Timeout: cfg.Sources.ProviderA.Timeout, Enabled: cfg.Sources.ProviderA.Enabled, BaseURL: cfg.Sources.ProviderA.BaseURL},
-		provider_b.AdapterConfig{Timeout: cfg.Sources.ProviderB.Timeout, Enabled: cfg.Sources.ProviderB.Enabled, BaseURL: cfg.Sources.ProviderB.BaseURL},
+		provider_a.AdapterConfig{
+			Mode:         cfg.Sources.ProviderA.Mode,
+			Timeout:      cfg.Sources.ProviderA.Timeout,
+			Enabled:      cfg.Sources.ProviderA.Enabled,
+			BaseURL:      cfg.Sources.ProviderA.BaseURL,
+			APIKey:       cfg.Sources.ProviderA.APIKey,
+			AuthType:     cfg.Sources.ProviderA.AuthType,
+			MaxRetries:   cfg.Sources.ProviderA.MaxRetries,
+			RetryBackoff: cfg.Sources.ProviderA.RetryBackoff,
+		},
+		provider_b.AdapterConfig{
+			Mode:         cfg.Sources.ProviderB.Mode,
+			Timeout:      cfg.Sources.ProviderB.Timeout,
+			Enabled:      cfg.Sources.ProviderB.Enabled,
+			BaseURL:      cfg.Sources.ProviderB.BaseURL,
+			APIKey:       cfg.Sources.ProviderB.APIKey,
+			AuthType:     cfg.Sources.ProviderB.AuthType,
+			MaxRetries:   cfg.Sources.ProviderB.MaxRetries,
+			RetryBackoff: cfg.Sources.ProviderB.RetryBackoff,
+		},
 	)
 
 	queryTransferUC := transfer.NewQueryTransferUseCase(transferRepo)
 	executeInvestigationUC := investigation.NewExecuteInvestigationUseCase(
 		transferRepo,
 		investigationRepo,
+		txManager,
 		sourceRegistry,
 		rulesVersion,
 		3, // max concurrency
@@ -64,6 +84,7 @@ func main() {
 	server := fiber.NewServer(
 		cfg,
 		logger,
+		db,
 		queryTransferUC,
 		executeInvestigationUC,
 		queryInvestigationUC,

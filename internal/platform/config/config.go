@@ -2,8 +2,11 @@ package config
 
 import (
 	"math"
+	"net"
+	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -58,15 +61,25 @@ type InternalSourceConfig struct {
 }
 
 type ProviderAConfig struct {
-	Timeout time.Duration
-	Enabled bool
-	BaseURL string
+	Mode         string
+	Timeout      time.Duration
+	Enabled      bool
+	BaseURL      string
+	APIKey       string
+	AuthType     string
+	MaxRetries   int
+	RetryBackoff time.Duration
 }
 
 type ProviderBConfig struct {
-	Timeout time.Duration
-	Enabled bool
-	BaseURL string
+	Mode         string
+	Timeout      time.Duration
+	Enabled      bool
+	BaseURL      string
+	APIKey       string
+	AuthType     string
+	MaxRetries   int
+	RetryBackoff time.Duration
 }
 
 type ObservabilityConfig struct {
@@ -110,14 +123,24 @@ func Load() (*Config, error) {
 				Enabled: getEnvAsBool("SOURCE_INTERNAL_ENABLED", true),
 			},
 			ProviderA: ProviderAConfig{
-				Timeout: getEnvAsDuration("SOURCE_PROVIDER_A_TIMEOUT", 5*time.Second),
-				Enabled: getEnvAsBool("SOURCE_PROVIDER_A_ENABLED", true),
-				BaseURL: getEnv("SOURCE_PROVIDER_A_BASE_URL", "http://localhost:9001"),
+				Mode:         getEnv("SOURCE_PROVIDER_A_MODE", "mock"),
+				Timeout:      getEnvAsDuration("SOURCE_PROVIDER_A_TIMEOUT", 5*time.Second),
+				Enabled:      getEnvAsBool("SOURCE_PROVIDER_A_ENABLED", true),
+				BaseURL:      getEnv("SOURCE_PROVIDER_A_BASE_URL", "http://localhost:9001"),
+				APIKey:       getEnv("SOURCE_PROVIDER_A_API_KEY", ""),
+				AuthType:     getEnv("SOURCE_PROVIDER_A_AUTH_TYPE", "bearer"),
+				MaxRetries:   getEnvAsInt("SOURCE_PROVIDER_A_MAX_RETRIES", 2),
+				RetryBackoff: getEnvAsDuration("SOURCE_PROVIDER_A_RETRY_BACKOFF", 200*time.Millisecond),
 			},
 			ProviderB: ProviderBConfig{
-				Timeout: getEnvAsDuration("SOURCE_PROVIDER_B_TIMEOUT", 5*time.Second),
-				Enabled: getEnvAsBool("SOURCE_PROVIDER_B_ENABLED", true),
-				BaseURL: getEnv("SOURCE_PROVIDER_B_BASE_URL", "http://localhost:9002"),
+				Mode:         getEnv("SOURCE_PROVIDER_B_MODE", "mock"),
+				Timeout:      getEnvAsDuration("SOURCE_PROVIDER_B_TIMEOUT", 5*time.Second),
+				Enabled:      getEnvAsBool("SOURCE_PROVIDER_B_ENABLED", true),
+				BaseURL:      getEnv("SOURCE_PROVIDER_B_BASE_URL", "http://localhost:9002"),
+				APIKey:       getEnv("SOURCE_PROVIDER_B_API_KEY", ""),
+				AuthType:     getEnv("SOURCE_PROVIDER_B_AUTH_TYPE", "bearer"),
+				MaxRetries:   getEnvAsInt("SOURCE_PROVIDER_B_MAX_RETRIES", 2),
+				RetryBackoff: getEnvAsDuration("SOURCE_PROVIDER_B_RETRY_BACKOFF", 200*time.Millisecond),
 			},
 		},
 		Observability: ObservabilityConfig{
@@ -140,10 +163,45 @@ func (c *Config) Validate() error {
 	if c.Database.MaxConns <= 0 {
 		return ErrInvalidConfig("DB_MAX_CONNS must be > 0")
 	}
-	if c.HTTP.EnableAuth && c.HTTP.APIKey == "" {
+	if isProductionEnv(c.App.Environment) {
+		if !c.HTTP.EnableAuth {
+			return ErrInvalidConfig("HTTP_ENABLE_AUTH must be true in production")
+		}
+		if strings.TrimSpace(c.Database.Password) == "" || c.Database.Password == "postgres" {
+			return ErrInvalidConfig("DB_PASSWORD must be explicitly configured in production")
+		}
+		if strings.EqualFold(strings.TrimSpace(c.Database.SSLMode), "disable") || strings.TrimSpace(c.Database.SSLMode) == "" {
+			return ErrInvalidConfig("DB_SSL_MODE cannot be 'disable' in production")
+		}
+	}
+	if c.HTTP.EnableAuth && strings.TrimSpace(c.HTTP.APIKey) == "" {
 		return ErrInvalidConfig("HTTP_API_KEY is required when auth is enabled")
 	}
+	if err := validateProviderMode("SOURCE_PROVIDER_A_MODE", c.Sources.ProviderA.Mode); err != nil {
+		return err
+	}
+	if err := validateProviderMode("SOURCE_PROVIDER_B_MODE", c.Sources.ProviderB.Mode); err != nil {
+		return err
+	}
 	return nil
+}
+
+func validateProviderMode(envKey, mode string) error {
+	switch mode {
+	case "", "mock", "http":
+		return nil
+	default:
+		return ErrInvalidConfig(envKey + " must be 'mock' or 'http'")
+	}
+}
+
+func isProductionEnv(env string) bool {
+	switch strings.ToLower(strings.TrimSpace(env)) {
+	case "production", "prod":
+		return true
+	default:
+		return false
+	}
 }
 
 type ConfigError string
@@ -198,7 +256,16 @@ func getEnvAsBool(key string, fallback bool) bool {
 }
 
 func (c *Config) DSN() string {
-	return "postgres://" + c.Database.User + ":" + c.Database.Password + "@" +
-		c.Database.Host + ":" + strconv.Itoa(c.Database.Port) + "/" +
-		c.Database.Name + "?sslmode=" + c.Database.SSLMode
+	q := url.Values{}
+	if c.Database.SSLMode != "" {
+		q.Set("sslmode", c.Database.SSLMode)
+	}
+	u := &url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(c.Database.User, c.Database.Password),
+		Host:     net.JoinHostPort(c.Database.Host, strconv.Itoa(c.Database.Port)),
+		Path:     "/" + c.Database.Name,
+		RawQuery: q.Encode(),
+	}
+	return u.String()
 }

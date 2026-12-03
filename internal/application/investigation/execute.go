@@ -26,6 +26,7 @@ var (
 type ExecuteInvestigationUseCase struct {
 	transferRepo      transfer.TransferRepository
 	investigationRepo persistence.InvestigationRepository
+	txManager         persistence.TxManager
 	sourceRegistry    sources.SourceRegistry
 	diagnosisEngine   *diagnosis.Engine
 	correlationEngine *diagnosis.CorrelationEngine
@@ -37,6 +38,7 @@ type ExecuteInvestigationUseCase struct {
 func NewExecuteInvestigationUseCase(
 	transferRepo transfer.TransferRepository,
 	investigationRepo persistence.InvestigationRepository,
+	txManager persistence.TxManager,
 	sourceRegistry sources.SourceRegistry,
 	rulesVersion string,
 	maxConcurrency int,
@@ -45,6 +47,7 @@ func NewExecuteInvestigationUseCase(
 	return &ExecuteInvestigationUseCase{
 		transferRepo:      transferRepo,
 		investigationRepo: investigationRepo,
+		txManager:         txManager,
 		sourceRegistry:    sourceRegistry,
 		diagnosisEngine:   diagnosis.NewEngine(rulesVersion),
 		correlationEngine: diagnosis.NewCorrelationEngine(),
@@ -91,7 +94,8 @@ func (uc *ExecuteInvestigationUseCase) Execute(ctx context.Context, cmd ExecuteI
 	extResults := uc.queryExternalSources(ctx, adapters, t, inv)
 
 	allResults := append([]*investigation.SourceResult{internalResult}, extResults...)
-	correlations := uc.correlationEngine.CorrelateAll(internalResult, extResults)
+	knownRefs := uc.buildKnownReferences(t)
+	correlations := uc.correlationEngine.CorrelateAllWithKnownRefs(internalResult, extResults, knownRefs)
 
 	diag := uc.diagnosisEngine.Diagnose(allResults, correlations)
 	inv.Complete(diag.Code, diag.Summary, diag.Evidence, diag.Limitations)
@@ -177,7 +181,7 @@ func (uc *ExecuteInvestigationUseCase) queryExternalSources(
 			defer cancel()
 
 			result, err := adapter.Query(ctxTimeout, req)
-			sr := uc.convertSourceResult(result, err, inv.ID)
+			sr := uc.convertSourceResult(adapter.Name(), result, err, inv.ID)
 
 			mu.Lock()
 			results = append(results, sr)
@@ -201,15 +205,32 @@ func (uc *ExecuteInvestigationUseCase) buildCorrelationIDs(t *transfer.Transfer)
 	return ids
 }
 
+func (uc *ExecuteInvestigationUseCase) buildKnownReferences(t *transfer.Transfer) map[shared.SourceName]diagnosis.KnownReference {
+	refs := make(map[shared.SourceName]diagnosis.KnownReference, len(t.KnownExternalRefs))
+	for _, ref := range t.KnownExternalRefs {
+		refs[ref.SourceName] = diagnosis.KnownReference{
+			SourceRef:  ref.SourceRef,
+			ExternalID: ref.ExternalID,
+		}
+	}
+	return refs
+}
+
 func (uc *ExecuteInvestigationUseCase) convertSourceResult(
+	sourceName shared.SourceName,
 	result source.SourceResult,
 	err error,
 	invID shared.InvestigationID,
 ) *investigation.SourceResult {
+	resolvedSource := result.SourceName
+	if resolvedSource == "" {
+		resolvedSource = sourceName
+	}
+
 	sr := &investigation.SourceResult{
 		ID:              shared.NewSourceResultID(),
 		InvestigationID: invID,
-		SourceName:      result.SourceName,
+		SourceName:      resolvedSource,
 		QueriedAt:       time.Now(),
 	}
 
@@ -291,16 +312,25 @@ func (uc *ExecuteInvestigationUseCase) persistResults(
 		results[i].InvestigationID = inv.ID
 	}
 
-	if err := uc.investigationRepo.SaveSourceResults(ctx, results); err != nil {
-		return err
-	}
-
 	events := uc.buildEvents(inv, results, correlations)
-	if err := uc.investigationRepo.SaveEvents(ctx, events); err != nil {
-		return err
+
+	saveAll := func(repo persistence.InvestigationRepository) error {
+		if err := repo.SaveSourceResults(ctx, results); err != nil {
+			return err
+		}
+		if err := repo.SaveEvents(ctx, events); err != nil {
+			return err
+		}
+		return repo.Save(ctx, inv)
 	}
 
-	return uc.investigationRepo.Save(ctx, inv)
+	if uc.txManager != nil {
+		return uc.txManager.WithTx(ctx, func(tx persistence.Tx) error {
+			return saveAll(tx.InvestigationRepo())
+		})
+	}
+
+	return saveAll(uc.investigationRepo)
 }
 
 func (uc *ExecuteInvestigationUseCase) buildEvents(
