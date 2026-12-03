@@ -2,11 +2,15 @@ package postgres
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lucas-pelizzari/payment-investigation-engine/internal/ports/persistence"
 )
+
+const rollbackTimeout = 5 * time.Second
 
 type txManager struct {
 	pool *pgxpool.Pool
@@ -17,36 +21,57 @@ func NewTxManager(pool *pgxpool.Pool) persistence.TxManager {
 }
 
 func (m *txManager) Begin() (persistence.Tx, error) {
-	tx, err := m.pool.Begin(context.Background())
+	ctx := context.Background()
+	tx, err := m.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &pgxTx{tx: tx}, nil
+	return &pgxTx{tx: tx, ctx: ctx}, nil
 }
 
-func (m *txManager) WithTx(ctx context.Context, fn func(persistence.Tx) error) error {
+func (m *txManager) WithTx(ctx context.Context, fn func(persistence.Tx) error) (err error) {
 	tx, err := m.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	pgxTx := &pgxTx{tx: tx}
-	if err := fn(pgxTx); err != nil {
-		_ = pgxTx.Rollback()
+
+	committed := false
+	defer func() {
+		if committed {
+			return
+		}
+		rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
+		defer cancel()
+		if rbErr := tx.Rollback(rbCtx); rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed) {
+			err = errors.Join(err, rbErr)
+		}
+	}()
+
+	pgxTx := &pgxTx{tx: tx, ctx: ctx}
+	if err = fn(pgxTx); err != nil {
 		return err
 	}
-	return pgxTx.Commit()
+
+	if err = tx.Commit(ctx); err != nil {
+		return err
+	}
+	committed = true
+	return nil
 }
 
 type pgxTx struct {
-	tx pgx.Tx
+	tx  pgx.Tx
+	ctx context.Context
 }
 
 func (t *pgxTx) Commit() error {
-	return t.tx.Commit(context.Background())
+	return t.tx.Commit(t.ctx)
 }
 
 func (t *pgxTx) Rollback() error {
-	return t.tx.Rollback(context.Background())
+	rbCtx, cancel := context.WithTimeout(context.WithoutCancel(t.ctx), rollbackTimeout)
+	defer cancel()
+	return t.tx.Rollback(rbCtx)
 }
 
 func (t *pgxTx) TransferRepo() persistence.TransferRepository {
