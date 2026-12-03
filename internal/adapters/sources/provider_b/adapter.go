@@ -7,26 +7,48 @@ import (
 	"math/rand"
 	"time"
 
+	"github.com/lucas-pelizzari/payment-investigation-engine/internal/adapters/sources/httpclient"
+	"github.com/lucas-pelizzari/payment-investigation-engine/internal/adapters/sources/httpprovider"
 	"github.com/lucas-pelizzari/payment-investigation-engine/internal/domain/investigation"
 	"github.com/lucas-pelizzari/payment-investigation-engine/internal/domain/shared"
 	"github.com/lucas-pelizzari/payment-investigation-engine/internal/domain/source"
 )
 
 type Adapter struct {
-	config AdapterConfig
-	rng    *rand.Rand
+	config       AdapterConfig
+	rng          *rand.Rand
+	httpDelegate *httpprovider.Adapter
 }
 
 type AdapterConfig struct {
-	Timeout time.Duration
-	Enabled bool
-	BaseURL string
+	Mode         string
+	Timeout      time.Duration
+	Enabled      bool
+	BaseURL      string
+	APIKey       string
+	AuthType     string
+	MaxRetries   int
+	RetryBackoff time.Duration
 }
 
 func NewAdapter(config AdapterConfig) *Adapter {
+	var delegate *httpprovider.Adapter
+	if config.Mode == "http" {
+		delegate = httpprovider.NewAdapter(httpprovider.Config{
+			Name:         shared.SourceProviderB,
+			BaseURL:      config.BaseURL,
+			Timeout:      config.Timeout,
+			MaxRetries:   config.MaxRetries,
+			RetryBackoff: config.RetryBackoff,
+			AuthType:     httpclient.AuthType(config.AuthType),
+			APIKey:       config.APIKey,
+		})
+	}
+
 	return &Adapter{
-		config: config,
-		rng:    rand.New(rand.NewSource(time.Now().UnixNano() + 42)), // #nosec G404 -- simulated latency/outcome, not security-sensitive
+		config:       config,
+		rng:          rand.New(rand.NewSource(time.Now().UnixNano() + 42)), // #nosec G404 -- simulated latency/outcome, not security-sensitive
+		httpDelegate: delegate,
 	}
 }
 
@@ -35,6 +57,10 @@ func (a *Adapter) Name() shared.SourceName {
 }
 
 func (a *Adapter) Query(ctx context.Context, req source.QueryRequest) (source.SourceResult, error) {
+	if a.httpDelegate != nil {
+		return a.httpDelegate.Query(ctx, req)
+	}
+
 	ctxTimeout, cancel := context.WithTimeout(ctx, a.config.Timeout)
 	defer cancel()
 
@@ -115,10 +141,16 @@ func (a *Adapter) Query(ctx context.Context, req source.QueryRequest) (source.So
 }
 
 func (a *Adapter) HealthCheck(ctx context.Context) error {
+	if a.httpDelegate != nil {
+		return a.httpDelegate.HealthCheck(ctx)
+	}
 	return nil
 }
 
 func (a *Adapter) Config() source.AdapterConfig {
+	if a.httpDelegate != nil {
+		return a.httpDelegate.Config()
+	}
 	return source.AdapterConfig{
 		Timeout:    int(a.config.Timeout.Milliseconds()),
 		MaxRetries: 0,

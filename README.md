@@ -34,7 +34,7 @@ payment-investigation-engine/
 │   ├── ports/               # Interfaces (puertos)
 │   ├── adapters/            # Implementaciones (adaptadores)
 │   │   ├── http/fiber/      # Servidor, handlers y middleware Fiber v3
-│   │   ├── sources/         # Adaptadores de fuentes (internal, provider_a, provider_b)
+│   │   ├── sources/         # Adaptadores de fuentes (httpclient, httpprovider, internal, provider_a, provider_b)
 │   │   └── persistence/     # Repositorios PostgreSQL
 │   └── platform/            # Configuración y observabilidad
 ├── migrations/              # Migraciones SQL versionadas
@@ -162,11 +162,21 @@ curl "http://localhost:8080/api/v1/transfers/<TRANSFER_ID>/investigations?limit=
 | `SOURCE_INTERNAL_ENABLED` | `true` | Habilita la fuente interna |
 | `SOURCE_INTERNAL_TIMEOUT` | `2s` | Timeout de la fuente interna |
 | `SOURCE_PROVIDER_A_ENABLED` | `true` | Habilita el adaptador Provider A |
+| `SOURCE_PROVIDER_A_MODE` | `mock` | Modo de Provider A (`mock` o `http`) |
 | `SOURCE_PROVIDER_A_TIMEOUT` | `5s` | Timeout de Provider A |
 | `SOURCE_PROVIDER_A_BASE_URL` | `http://localhost:9001` | URL base de Provider A |
+| `SOURCE_PROVIDER_A_AUTH_TYPE` | `bearer` | Tipo de autenticación HTTP (`none`, `bearer`, `api_key`) |
+| `SOURCE_PROVIDER_A_API_KEY` | `""` | Token/API Key para Provider A en modo `http` |
+| `SOURCE_PROVIDER_A_MAX_RETRIES` | `2` | Cantidad máxima de reintentos en errores transitorios (`429`/`5xx`/red) |
+| `SOURCE_PROVIDER_A_RETRY_BACKOFF` | `200ms` | Backoff inicial para reintentos de Provider A |
 | `SOURCE_PROVIDER_B_ENABLED` | `true` | Habilita el adaptador Provider B |
+| `SOURCE_PROVIDER_B_MODE` | `mock` | Modo de Provider B (`mock` o `http`) |
 | `SOURCE_PROVIDER_B_TIMEOUT` | `5s` | Timeout de Provider B |
 | `SOURCE_PROVIDER_B_BASE_URL` | `http://localhost:9002` | URL base de Provider B |
+| `SOURCE_PROVIDER_B_AUTH_TYPE` | `bearer` | Tipo de autenticación HTTP (`none`, `bearer`, `api_key`) |
+| `SOURCE_PROVIDER_B_API_KEY` | `""` | Token/API Key para Provider B en modo `http` |
+| `SOURCE_PROVIDER_B_MAX_RETRIES` | `2` | Cantidad máxima de reintentos en errores transitorios (`429`/`5xx`/red) |
+| `SOURCE_PROVIDER_B_RETRY_BACKOFF` | `200ms` | Backoff inicial para reintentos de Provider B |
 | `METRICS_ENABLED` | `true` | Habilita configuración de métricas |
 | `METRICS_PORT` | `9090` | Puerto reservado para métricas Prometheus |
 
@@ -186,9 +196,9 @@ make ci                # Pipeline local completo (fmt, vet, lint, test)
 
 ## Estado actual y notas
 
-- **Proveedores simulados**: Actualmente `provider_a` y `provider_b` funcionan como simuladores aleatorios para probar escenarios de diagnóstico; aún no realizan llamadas HTTP a pasarelas externas reales.
+- **Proveedores externos (`mock` / `http`)**: `provider_a` y `provider_b` funcionan en modo `mock` por defecto para desarrollo local, y soportan modo `http` mediante la infraestructura base (`httpclient` + `httpprovider`) con reintentos, timeouts, autenticación, trazabilidad (`X-Correlation-ID`) y `RawResponseHash`.
 - **Métricas Prometheus**: Las métricas están definidas en `internal/platform/observability/metrics.go`, pero todavía no están expuestas en un servidor HTTP en `cmd/api/main.go`.
-- **Tests**: La suite de tests unitarios y de integración se encuentra pendiente de implementación.
+- **Tests**: Existen tests unitarios para el motor de diagnóstico/correlación, el cliente HTTP y el adaptador HTTP base; los tests de integración (`tests/integration`) siguen pendientes.
 
 ## Decisiones de arquitectura (ADR)
 
