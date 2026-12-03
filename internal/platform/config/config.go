@@ -4,6 +4,7 @@ import (
 	"math"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -160,7 +161,10 @@ func (c *Config) Validate() error {
 	if c.Database.MaxConns <= 0 {
 		return ErrInvalidConfig("DB_MAX_CONNS must be > 0")
 	}
-	if c.HTTP.EnableAuth && c.HTTP.APIKey == "" {
+	if isProductionEnv(c.App.Environment) && !c.HTTP.EnableAuth {
+		return ErrInvalidConfig("HTTP_ENABLE_AUTH must be true in production")
+	}
+	if c.HTTP.EnableAuth && strings.TrimSpace(c.HTTP.APIKey) == "" {
 		return ErrInvalidConfig("HTTP_API_KEY is required when auth is enabled")
 	}
 	if err := validateProviderMode("SOURCE_PROVIDER_A_MODE", c.Sources.ProviderA.Mode); err != nil {
@@ -178,6 +182,15 @@ func validateProviderMode(envKey, mode string) error {
 		return nil
 	default:
 		return ErrInvalidConfig(envKey + " must be 'mock' or 'http'")
+	}
+}
+
+func isProductionEnv(env string) bool {
+	switch strings.ToLower(strings.TrimSpace(env)) {
+	case "production", "prod":
+		return true
+	default:
+		return false
 	}
 }
 
