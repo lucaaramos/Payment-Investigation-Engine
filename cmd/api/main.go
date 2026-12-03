@@ -41,6 +41,7 @@ func main() {
 
 	transferRepo := postgres.NewTransferRepo(db.Pool())
 	investigationRepo := postgres.NewInvestigationRepo(db.Pool())
+	txManager := postgres.NewTxManager(db.Pool())
 
 	sourceRegistry := sources.NewRegistry(
 		transferRepo,
@@ -71,6 +72,7 @@ func main() {
 	executeInvestigationUC := investigation.NewExecuteInvestigationUseCase(
 		transferRepo,
 		investigationRepo,
+		txManager,
 		sourceRegistry,
 		rulesVersion,
 		3, // max concurrency
@@ -82,6 +84,7 @@ func main() {
 	server := fiber.NewServer(
 		cfg,
 		logger,
+		db,
 		queryTransferUC,
 		executeInvestigationUC,
 		queryInvestigationUC,
