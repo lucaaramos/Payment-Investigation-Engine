@@ -2,7 +2,13 @@ package diagnosis
 
 import (
 	"github.com/lucas-pelizzari/payment-investigation-engine/internal/domain/investigation"
+	"github.com/lucas-pelizzari/payment-investigation-engine/internal/domain/shared"
 )
+
+type KnownReference struct {
+	SourceRef  string
+	ExternalID string
+}
 
 type CorrelationEngine struct{}
 
@@ -11,6 +17,14 @@ func NewCorrelationEngine() *CorrelationEngine {
 }
 
 func (e *CorrelationEngine) Correlate(internal *investigation.SourceResult, external *investigation.SourceResult) Correlation {
+	return e.CorrelateWithKnownRef(internal, external, nil)
+}
+
+func (e *CorrelationEngine) CorrelateWithKnownRef(
+	internal *investigation.SourceResult,
+	external *investigation.SourceResult,
+	knownRef *KnownReference,
+) Correlation {
 	if external.QueryStatus == investigation.QueryStatusNotFound {
 		return Correlation{
 			SourceName:  external.SourceName,
@@ -31,12 +45,14 @@ func (e *CorrelationEngine) Correlate(internal *investigation.SourceResult, exte
 
 	matchedFields := make([]string, 0)
 
-	refMatch := internal.SourceReference == external.SourceReference
+	refMatch := external.SourceReference != "" && (internal.SourceReference == external.SourceReference ||
+		(knownRef != nil && knownRef.SourceRef != "" && knownRef.SourceRef == external.SourceReference))
 	if refMatch {
 		matchedFields = append(matchedFields, "source_reference")
 	}
 
-	extIDMatch := internal.ExternalID != "" && internal.ExternalID == external.ExternalID
+	extIDMatch := external.ExternalID != "" && ((internal.ExternalID != "" && internal.ExternalID == external.ExternalID) ||
+		(knownRef != nil && knownRef.ExternalID != "" && knownRef.ExternalID == external.ExternalID))
 	if extIDMatch {
 		matchedFields = append(matchedFields, "external_id")
 	}
@@ -103,9 +119,24 @@ func (e *CorrelationEngine) Correlate(internal *investigation.SourceResult, exte
 }
 
 func (e *CorrelationEngine) CorrelateAll(internal *investigation.SourceResult, externals []*investigation.SourceResult) []Correlation {
+	return e.CorrelateAllWithKnownRefs(internal, externals, nil)
+}
+
+func (e *CorrelationEngine) CorrelateAllWithKnownRefs(
+	internal *investigation.SourceResult,
+	externals []*investigation.SourceResult,
+	knownRefs map[shared.SourceName]KnownReference,
+) []Correlation {
 	correlations := make([]Correlation, 0, len(externals))
 	for _, ext := range externals {
-		correlations = append(correlations, e.Correlate(internal, ext))
+		var known *KnownReference
+		if knownRefs != nil {
+			if ref, ok := knownRefs[ext.SourceName]; ok {
+				refCopy := ref
+				known = &refCopy
+			}
+		}
+		correlations = append(correlations, e.CorrelateWithKnownRef(internal, ext, known))
 	}
 	return correlations
 }

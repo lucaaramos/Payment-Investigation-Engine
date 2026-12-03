@@ -118,7 +118,13 @@ func (e *Engine) Diagnose(results []*investigation.SourceResult, correlations []
 		}
 	}
 
-	if hasFinancialConfirmed && hasReliableCorrelation {
+	if e.hasContradictoryFinancialStatus(results, correlations) {
+		code = DiagnosisInconsistent
+		summary = "Sources report contradictory financial statuses with reliable correlation"
+	} else if e.hasCorrelationDiscrepancy(correlations) {
+		code = DiagnosisInconsistent
+		summary = "Sources report discrepant amount, currency, or references"
+	} else if hasFinancialConfirmed && hasReliableCorrelation {
 		code = DiagnosisConfirmed
 		summary = "Transfer confirmed by at least one source with reliable correlation"
 	} else if hasFinancialRejected && hasReliableCorrelation && !hasFinancialConfirmed {
@@ -127,12 +133,9 @@ func (e *Engine) Diagnose(results []*investigation.SourceResult, correlations []
 	} else if hasFinancialPending && !hasFinancialConfirmed && !hasFinancialRejected {
 		code = DiagnosisPending
 		summary = "Transfer pending according to sources; no confirmation or rejection found"
-	} else if allNotFound {
+	} else if allNotFound && !hasTechnicalError {
 		code = DiagnosisNotFound
 		summary = "No source found the transfer"
-	} else if e.hasContradictoryFinancialStatus(results, correlations) {
-		code = DiagnosisInconsistent
-		summary = "Sources report contradictory financial statuses with reliable correlation"
 	} else if hasTechnicalError {
 		code = DiagnosisPartial
 		summary = "Investigation incomplete due to source errors; partial results available"
@@ -253,4 +256,14 @@ func (e *Engine) hasContradictoryFinancialStatus(results []*investigation.Source
 	}
 
 	return hasReliable && hasConfirmed && hasRejected
+}
+
+func (e *Engine) hasCorrelationDiscrepancy(correlations []Correlation) bool {
+	for _, c := range correlations {
+		switch c.Result {
+		case CorrelationAmountMismatch, CorrelationCurrencyMismatch, CorrelationConflictingRefs:
+			return true
+		}
+	}
+	return false
 }
