@@ -1,0 +1,203 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="860" viewBox="0 0 1600 860">
+  <defs>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#1E293B" />
+    </pattern>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#020617" flood-opacity="0.55" />
+    </filter>
+    <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38BDF8" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#FBBF24" />
+    </marker>
+    <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#818CF8" />
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34D399" />
+    </marker>
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B1120" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1600" height="860" fill="url(#bg-grad)" />
+  <rect width="1600" height="860" fill="url(#grid)" />
+
+  <!-- Header -->
+  <text x="72" y="72" fill="#F8FAFC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="-0.5">
+    Payment Investigation Engine
+  </text>
+  <text x="72" y="106" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18" font-weight="400">
+    Flujo de investigación concurrente, correlación y diagnóstico financiero
+  </text>
+
+  <!-- Tech Stack Pills -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="600">
+    <rect x="1080" y="54" width="94" height="32" rx="16" fill="#0C4A6E" stroke="#38BDF8" stroke-width="1.2" />
+    <text x="1127" y="75" fill="#E0F2FE" text-anchor="middle">Go 1.25</text>
+
+    <rect x="1186" y="54" width="96" height="32" rx="16" fill="#1E293B" stroke="#64748B" stroke-width="1.2" />
+    <text x="1234" y="75" fill="#E2E8F0" text-anchor="middle">Fiber v3</text>
+
+    <rect x="1294" y="54" width="142" height="32" rx="16" fill="#1E1B4B" stroke="#818CF8" stroke-width="1.2" />
+    <text x="1365" y="75" fill="#E0E7FF" text-anchor="middle">PostgreSQL 16</text>
+
+    <rect x="1448" y="54" width="84" height="32" rx="16" fill="#064E3B" stroke="#34D399" stroke-width="1.2" />
+    <text x="1490" y="75" fill="#D1FAE5" text-anchor="middle">pgx/v5</text>
+  </g>
+
+  <!-- Subtle divider -->
+  <line x1="72" y1="134" x2="1528" y2="134" stroke="#1E293B" stroke-width="1.5" />
+
+  <!-- ================= NODES ================= -->
+
+  <!-- 1. Cliente HTTP -->
+  <g filter="url(#shadow)">
+    <rect x="72" y="340" width="210" height="140" rx="14" fill="#1E293B" stroke="#38BDF8" stroke-width="2" />
+    <rect x="72" y="340" width="210" height="34" rx="14" fill="#0C4A6E" />
+    <rect x="72" y="360" width="210" height="14" fill="#0C4A6E" />
+    <text x="177" y="363" fill="#E0F2FE" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">CLIENTE HTTP</text>
+    <text x="177" y="405" fill="#F8FAFC" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600">POST /api/v1/transfers</text>
+    <text x="177" y="425" fill="#F8FAFC" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600">/:id/investigations</text>
+    <text x="177" y="458" fill="#94A3B8" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12">X-API-Key • X-Correlation-ID</text>
+  </g>
+
+  <!-- 2. Fiber v3 API -->
+  <g filter="url(#shadow)">
+    <rect x="348" y="340" width="210" height="140" rx="14" fill="#1E293B" stroke="#38BDF8" stroke-width="2" />
+    <rect x="348" y="340" width="210" height="34" rx="14" fill="#0C4A6E" />
+    <rect x="348" y="360" width="210" height="14" fill="#0C4A6E" />
+    <text x="453" y="363" fill="#E0F2FE" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">FIBER v3 API</text>
+    <text x="453" y="404" fill="#F8FAFC" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="600">Middlewares + Handlers</text>
+    <text x="453" y="429" fill="#94A3B8" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5">APIKeyAuth (ConstantTime)</text>
+    <text x="453" y="450" fill="#94A3B8" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5">slog JSON • /healthz • /readyz</text>
+  </g>
+
+  <!-- 3. ExecuteInvestigationUseCase -->
+  <g filter="url(#shadow)">
+    <rect x="624" y="330" width="248" height="160" rx="14" fill="#1E293B" stroke="#38BDF8" stroke-width="2.2" />
+    <rect x="624" y="330" width="248" height="36" rx="14" fill="#0369A1" />
+    <rect x="624" y="352" width="248" height="14" fill="#0369A1" />
+    <text x="748" y="354" fill="#F0F9FF" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">APPLICATION USE CASE</text>
+    <text x="748" y="398" fill="#F8FAFC" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5" font-weight="700">ExecuteInvestigation</text>
+    <text x="748" y="426" fill="#CBD5E1" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13">Orquestación con errgroup</text>
+    <text x="748" y="448" fill="#94A3B8" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5">Límite de concurrencia + timeouts</text>
+    <text x="748" y="469" fill="#94A3B8" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5">Manejo de errores por fuente</text>
+  </g>
+
+  <!-- 4. PostgreSQL 16 (Top) -->
+  <g filter="url(#shadow)">
+    <rect x="970" y="164" width="290" height="118" rx="14" fill="#1E1B4B" stroke="#818CF8" stroke-width="2" />
+    <text x="1115" y="198" fill="#E0E7FF" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="16" font-weight="700">PostgreSQL 16 (pgx/v5)</text>
+    <text x="1115" y="226" fill="#C7D2FE" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13">transfers • known_external_refs</text>
+    <text x="1115" y="248" fill="#A5B4FC" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5">investigations • source_results • events</text>
+    <text x="1115" y="269" fill="#818CF8" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600">Transacción atómica (WithTx)</text>
+  </g>
+
+  <!-- 5. Provider A -->
+  <g filter="url(#shadow)">
+    <rect x="970" y="330" width="236" height="112" rx="14" fill="#1E293B" stroke="#FBBF24" stroke-width="2" />
+    <rect x="970" y="330" width="236" height="32" rx="14" fill="#78350F" />
+    <rect x="970" y="348" width="236" height="14" fill="#78350F" />
+    <text x="1088" y="351" fill="#FEF3C7" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700">PROVIDER A (HTTP / MOCK)</text>
+    <text x="1088" y="388" fill="#F8FAFC" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13">httpclient + backoff retries</text>
+    <text x="1088" y="410" fill="#94A3B8" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12">Auth • SHA-256 RawHash</text>
+    <text x="1088" y="429" fill="#FCD34D" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12">Normalización de estados</text>
+  </g>
+
+  <!-- 6. Provider B -->
+  <g filter="url(#shadow)">
+    <rect x="970" y="472" width="236" height="112" rx="14" fill="#1E293B" stroke="#FBBF24" stroke-width="2" />
+    <rect x="970" y="472" width="236" height="32" rx="14" fill="#78350F" />
+    <rect x="970" y="490" width="236" height="14" fill="#78350F" />
+    <text x="1088" y="493" fill="#FEF3C7" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700">PROVIDER B (HTTP / MOCK)</text>
+    <text x="1088" y="530" fill="#F8FAFC" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13">httpclient + backoff retries</text>
+    <text x="1088" y="552" fill="#94A3B8" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12">Auth • SHA-256 RawHash</text>
+    <text x="1088" y="571" fill="#FCD34D" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12">Normalización de estados</text>
+  </g>
+
+  <!-- 7. CorrelationEngine -->
+  <g filter="url(#shadow)">
+    <rect x="1282" y="330" width="246" height="116" rx="14" fill="#1E293B" stroke="#34D399" stroke-width="2" />
+    <rect x="1282" y="330" width="246" height="32" rx="14" fill="#065F46" />
+    <rect x="1282" y="348" width="246" height="14" fill="#065F46" />
+    <text x="1405" y="351" fill="#D1FAE5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700">CORRELATION ENGINE</text>
+    <text x="1405" y="388" fill="#F8FAFC" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13">Refs internas + KnownRefs</text>
+    <text x="1405" y="410" fill="#94A3B8" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5">Monto (int64) + Moneda</text>
+    <text x="1405" y="431" fill="#6EE7B7" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">RELIABLE • AMBIGUOUS • MISMATCH</text>
+  </g>
+
+  <!-- 8. DiagnosisEngine -->
+  <g filter="url(#shadow)">
+    <rect x="1282" y="504" width="246" height="156" rx="14" fill="#064E3B" stroke="#34D399" stroke-width="2.2" />
+    <rect x="1282" y="504" width="246" height="32" rx="14" fill="#065F46" />
+    <rect x="1282" y="522" width="246" height="14" fill="#065F46" />
+    <text x="1405" y="525" fill="#D1FAE5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700">DIAGNOSIS ENGINE</text>
+    <text x="1405" y="562" fill="#A7F3D0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5">Tabla de decisión determinística</text>
+    <rect x="1302" y="578" width="206" height="64" rx="8" fill="#022C22" stroke="#10B981" stroke-width="1" />
+    <text x="1405" y="601" fill="#34D399" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">CONFIRMED • PENDING</text>
+    <text x="1405" y="620" fill="#34D399" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">INCONSISTENT • PARTIAL</text>
+    <text x="1405" y="636" fill="#6EE7B7" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">NOT_FOUND • INCONCLUSIVE</text>
+  </g>
+
+  <!-- 9. Response Box (Bottom) -->
+  <g filter="url(#shadow)">
+    <rect x="348" y="698" width="1180" height="86" rx="14" fill="#1E293B" stroke="#34D399" stroke-width="1.8" stroke-dasharray="6 4" />
+    <text x="380" y="732" fill="#34D399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="700">201 Created</text>
+    <text x="505" y="732" fill="#F8FAFC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="600">
+      Respuesta trazable al cliente:
+    </text>
+    <text x="735" y="732" fill="#CBD5E1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5">
+      diagnosis_code + diagnosis_summary + evidence[] + limitations[] + correlation_id
+    </text>
+    <text x="380" y="762" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13">
+      Auditoría completa consultable vía GET /api/v1/investigations/:id (incluye source_results y línea de tiempo de events)
+    </text>
+  </g>
+
+  <!-- ================= ARROWS ================= -->
+
+  <!-- Client -> Fiber -->
+  <line x1="282" y1="410" x2="342" y2="410" stroke="#38BDF8" stroke-width="2.4" marker-end="url(#arrow-cyan)" />
+
+  <!-- Fiber -> UseCase -->
+  <line x1="558" y1="410" x2="618" y2="410" stroke="#38BDF8" stroke-width="2.4" marker-end="url(#arrow-cyan)" />
+
+  <!-- UseCase -> PostgreSQL (Read + Write) -->
+  <path d="M 748 330 L 748 223 L 964 223" fill="none" stroke="#818CF8" stroke-width="2.4" marker-end="url(#arrow-indigo)" />
+  <rect x="764" y="196" width="186" height="24" rx="6" fill="#0F172A" />
+  <text x="857" y="212" fill="#C7D2FE" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600">1. Lee Transfer / 3. WithTx</text>
+
+  <!-- UseCase -> Provider A -->
+  <path d="M 872 386 L 964 386" fill="none" stroke="#FBBF24" stroke-width="2.4" marker-end="url(#arrow-amber)" />
+
+  <!-- UseCase -> Provider B -->
+  <path d="M 872 440 L 920 440 L 920 528 L 964 528" fill="none" stroke="#FBBF24" stroke-width="2.4" marker-end="url(#arrow-amber)" />
+  <rect x="880" y="454" width="80" height="22" rx="6" fill="#0F172A" />
+  <text x="920" y="469" fill="#FDE68A" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">2. Paralelo</text>
+
+  <!-- Provider A -> Correlation -->
+  <path d="M 1206 386 L 1276 386" fill="none" stroke="#34D399" stroke-width="2.4" marker-end="url(#arrow-emerald)" />
+
+  <!-- Provider B -> Correlation -->
+  <path d="M 1206 528 L 1244 528 L 1244 416 L 1276 416" fill="none" stroke="#34D399" stroke-width="2.4" marker-end="url(#arrow-emerald)" />
+
+  <!-- Correlation -> Diagnosis -->
+  <line x1="1405" y1="446" x2="1405" y2="498" stroke="#34D399" stroke-width="2.4" marker-end="url(#arrow-emerald)" />
+
+  <!-- Diagnosis -> Response Box -->
+  <line x1="1405" y1="660" x2="1405" y2="692" stroke="#34D399" stroke-width="2.4" marker-end="url(#arrow-emerald)" />
+
+  <!-- Response Box -> Client -->
+  <path d="M 348 741 L 177 741 L 177 486" fill="none" stroke="#34D399" stroke-width="2.4" stroke-dasharray="6 4" marker-end="url(#arrow-emerald)" />
+
+  <!-- Footer -->
+  <text x="72" y="832" fill="#64748B" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13">
+    github.com/lucaaramos/Payment-Investigation-Engine • Arquitectura Hexagonal • OpenAPI 3.0.3 • Tests con -race
+  </text>
+</svg>
