@@ -26,6 +26,7 @@ var (
 type ExecuteInvestigationUseCase struct {
 	transferRepo      transfer.TransferRepository
 	investigationRepo persistence.InvestigationRepository
+	txManager         persistence.TxManager
 	sourceRegistry    sources.SourceRegistry
 	diagnosisEngine   *diagnosis.Engine
 	correlationEngine *diagnosis.CorrelationEngine
@@ -37,6 +38,7 @@ type ExecuteInvestigationUseCase struct {
 func NewExecuteInvestigationUseCase(
 	transferRepo transfer.TransferRepository,
 	investigationRepo persistence.InvestigationRepository,
+	txManager persistence.TxManager,
 	sourceRegistry sources.SourceRegistry,
 	rulesVersion string,
 	maxConcurrency int,
@@ -45,6 +47,7 @@ func NewExecuteInvestigationUseCase(
 	return &ExecuteInvestigationUseCase{
 		transferRepo:      transferRepo,
 		investigationRepo: investigationRepo,
+		txManager:         txManager,
 		sourceRegistry:    sourceRegistry,
 		diagnosisEngine:   diagnosis.NewEngine(rulesVersion),
 		correlationEngine: diagnosis.NewCorrelationEngine(),
@@ -309,16 +312,25 @@ func (uc *ExecuteInvestigationUseCase) persistResults(
 		results[i].InvestigationID = inv.ID
 	}
 
-	if err := uc.investigationRepo.SaveSourceResults(ctx, results); err != nil {
-		return err
-	}
-
 	events := uc.buildEvents(inv, results, correlations)
-	if err := uc.investigationRepo.SaveEvents(ctx, events); err != nil {
-		return err
+
+	saveAll := func(repo persistence.InvestigationRepository) error {
+		if err := repo.SaveSourceResults(ctx, results); err != nil {
+			return err
+		}
+		if err := repo.SaveEvents(ctx, events); err != nil {
+			return err
+		}
+		return repo.Save(ctx, inv)
 	}
 
-	return uc.investigationRepo.Save(ctx, inv)
+	if uc.txManager != nil {
+		return uc.txManager.WithTx(ctx, func(tx persistence.Tx) error {
+			return saveAll(tx.InvestigationRepo())
+		})
+	}
+
+	return saveAll(uc.investigationRepo)
 }
 
 func (uc *ExecuteInvestigationUseCase) buildEvents(

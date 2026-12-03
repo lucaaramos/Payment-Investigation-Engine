@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lucas-pelizzari/payment-investigation-engine/internal/ports/persistence"
 )
@@ -37,10 +38,7 @@ func (m *txManager) WithTx(ctx context.Context, fn func(persistence.Tx) error) e
 }
 
 type pgxTx struct {
-	tx interface {
-		Commit(context.Context) error
-		Rollback(context.Context) error
-	}
+	tx pgx.Tx
 }
 
 func (t *pgxTx) Commit() error {
@@ -52,9 +50,9 @@ func (t *pgxTx) Rollback() error {
 }
 
 func (t *pgxTx) TransferRepo() persistence.TransferRepository {
-	return nil // Not implemented for Tx
+	return newTransferRepoWithDB(t.tx)
 }
 
 func (t *pgxTx) InvestigationRepo() persistence.InvestigationRepository {
-	return nil // Not implemented for Tx
+	return newInvestigationRepoWithDB(t.tx)
 }
