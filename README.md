@@ -115,9 +115,10 @@ La especificación completa de los endpoints, parámetros, esquemas de respuesta
 | `GET` | `/api/v1/transfers/:transferID/investigations` | Listar historial paginado (`limit`, `offset`) | `200 OK` |
 | `GET` | `/api/v1/investigations/:investigationID` | Obtener detalle con resultados por fuente y eventos | `200 OK` |
 
-### Cabeceras de trazabilidad y errores
+### Cabeceras de trazabilidad, autenticación y errores
 
 - Todas las rutas aceptan y devuelven `X-Correlation-ID` y `X-Request-ID` (si no se envían, se genera un UUID automáticamente).
+- Si `HTTP_ENABLE_AUTH=true`, las rutas bajo `/api/v1/*` requieren `X-API-Key: <HTTP_API_KEY>` o `Authorization: Bearer <HTTP_API_KEY>` (`/healthz` y `/readyz` permanecen sin autenticación).
 - Los errores responden con el formato estándar:
 
 ```json
@@ -207,14 +208,18 @@ curl "http://localhost:8080/api/v1/transfers/<TRANSFER_ID>/investigations?limit=
 | `HTTP_WRITE_TIMEOUT` | `10s` | Timeout de escritura HTTP |
 | `HTTP_IDLE_TIMEOUT` | `60s` | Timeout de conexiones inactivas |
 | `HTTP_BODY_LIMIT` | `1048576` | Límite de tamaño de body (1MB) |
+| `HTTP_ENABLE_AUTH` | `false` | Habilita autenticación por API Key en `/api/v1/*` (obligatoria en `production`/`prod`) |
+| `HTTP_API_KEY` | `""` | API Key requerida cuando `HTTP_ENABLE_AUTH=true` |
 | `DB_HOST` | `localhost` | Host PostgreSQL |
 | `DB_PORT` | `5432` | Puerto PostgreSQL |
 | `DB_USER` | `postgres` | Usuario PostgreSQL |
-| `DB_PASSWORD` | `postgres` | Password PostgreSQL |
+| `DB_PASSWORD` | `postgres` | Password PostgreSQL (no puede usar el default en `production`/`prod`) |
 | `DB_NAME` | `payment_investigation` | Nombre de la base de datos |
-| `DB_SSL_MODE` | `disable` | Modo SSL de PostgreSQL |
+| `DB_SSL_MODE` | `disable` | Modo SSL de PostgreSQL (no puede ser `disable` en `production`/`prod`) |
 | `DB_MAX_CONNS` | `20` | Máximo de conexiones en el pool |
 | `DB_MIN_CONNS` | `2` | Mínimo de conexiones en el pool |
+| `DB_MAX_CONN_LIFETIME` | `30m` | Tiempo máximo de vida de una conexión en el pool |
+| `DB_MAX_CONN_IDLE_TIME` | `5m` | Tiempo máximo de inactividad de una conexión en el pool |
 | `SOURCE_INTERNAL_ENABLED` | `true` | Habilita la fuente interna |
 | `SOURCE_INTERNAL_TIMEOUT` | `2s` | Timeout de la fuente interna |
 | `SOURCE_PROVIDER_A_ENABLED` | `true` | Habilita el adaptador Provider A |
