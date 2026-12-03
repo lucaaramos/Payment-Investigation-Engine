@@ -1,7 +1,9 @@
 package middleware
 
 import (
+	"crypto/subtle"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -58,6 +60,33 @@ func StructuredLogging(logger *slog.Logger) fiber.Handler {
 		}
 
 		return err
+	}
+}
+
+func APIKeyAuth(enabled bool, apiKey string) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		if !enabled {
+			return c.Next()
+		}
+
+		provided := strings.TrimSpace(c.Get("X-API-Key"))
+		if provided == "" {
+			authHeader := strings.TrimSpace(c.Get("Authorization"))
+			if len(authHeader) > 7 && strings.EqualFold(authHeader[:7], "Bearer ") {
+				provided = strings.TrimSpace(authHeader[7:])
+			}
+		}
+
+		if apiKey == "" || provided == "" || subtle.ConstantTimeCompare([]byte(provided), []byte(apiKey)) != 1 {
+			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+				"error": fiber.Map{
+					"code":    "UNAUTHORIZED",
+					"message": "Invalid or missing API key",
+				},
+			})
+		}
+
+		return c.Next()
 	}
 }
 
